@@ -61,9 +61,20 @@ services:
       options:
         max-size: 1m
         max-file: "2"
+
+# Adds a "Web UI" button to the app in the TrueNAS Apps screen.
+x-portals:
+  - host: 0.0.0.0
+    name: Web UI
+    path: /
+    port: 8480
+    scheme: http
 ```
 
 Notes:
+
+- `x-portals` is TrueNAS-specific: it adds the *Web UI* button on the app.
+  Its `port` must match the host (left) side of `ports:`.
 
 - There is no Docker `HEALTHCHECK` on purpose, because probe results are
   daemon-persisted state. If you want monitoring, probe
@@ -265,5 +276,5 @@ on any filesystem.
 | No logs | `sudo docker logs --tail 100 personal-inventory`. For more detail, set `INV_LOG_LEVEL: debug` (and `INV_ACCESS_LOG: "1"` if needed) temporarily, then remove them, because they write logs for every request. |
 | `docker stats` shows more memory than the budget | It includes page cache. Use `sudo docker exec personal-inventory grep VmRSS /proc/1/status` for the process. |
 | Upload rejected as too large | Raise `INV_MAX_UPLOAD_MB` (default 64). |
-| Port 8480 is taken | Change the left side of `ports:` (e.g. `"8580:8480"`). |
+| Port 8480 is taken | Change the left side of `ports:` (e.g. `"8580:8480"`) and the `x-portals` `port` to match. |
 | Phone can't reach it away from home | Tailscale must be connected on the phone. Try the full MagicDNS name or the NAS's `100.x` tailnet IP. |
