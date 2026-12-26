@@ -1,11 +1,19 @@
 # Personal Inventory — working notes for Claude sessions
 
-The spec is `docs/PLAN.md`. The API contract is `api/openapi.yaml`. Progress
-is logged in `docs/PROGRESS.md`. Read all three before changing anything.
+The spec is `docs/PLAN.md`. The API contract is `api/openapi.yaml`. Status
+and open issues are in `docs/PROGRESS.md`. Read all three before changing
+anything. Also: `docs/TESTING.md` (checks), `docs/DEPLOY.md` (NAS),
+`docs/agents/` (ingest and enrich playbooks for agent sessions).
+
+**The repo is public.** Owner-specific context (NAS address, app name,
+dataset paths, what's in the inventory, past bundles) lives in
+`CLAUDE.local.md` and `local/`, both gitignored; read `CLAUDE.local.md` when
+it exists. Never commit personal details, real item data, photos or
+bundles; use made-up examples in docs and tests.
 
 ## Build, test, run
 
-Go is **not** installed on the Mac. Every `make` target runs inside the dev
+Go isn't needed on the host: every `make` target runs inside the dev
 container automatically (`.devcontainer/`: Go 1.26, Node 22, libvips 8.16 +
 libheif on Alpine 3.22, the same Alpine as the runtime image).
 
@@ -29,43 +37,44 @@ Run one Go test: `docker compose -f .devcontainer/docker-compose.yml run --rm -T
 creates a placeholder. Seed the running container with
 `docker compose exec inv inv seed --demo`.
 
-## Layout and ownership
+## Layout
 
 ```
-cmd/inv/            CLI + serve (coordinator)
+cmd/inv/            CLI + serve
 internal/config     INV_* env config
 internal/db         open + pragmas, migrations, Tx, NewID, Now, IsUnique…
 internal/httpapi    Deps, JSON errors, DecodeJSON, cursors, auth/recover/access-log middleware
 internal/model      JSON types shared across packages (mirror openapi schemas)
 internal/server     route assembly, /api/health, SPA mount — the only place routes are wired
 internal/testutil   NewDeps (temp DB), Do (httptest JSON), Mtimes (zero-write checks)
-internal/items      thread A      internal/media      thread B
-internal/locations  thread C      internal/ingest     thread G
-internal/seed       demo data     internal/webui      embedded SPA handler
-internal/ops        thread H (backup, soak/memory checks)
+internal/items      items, products, facts, search    internal/media   upload, vips, serving, inbox
+internal/locations  tree, moves, staging              internal/ingest  bundles, inv ingest, export/import
+internal/seed       demo data                         internal/webui   embedded SPA handler
+internal/ops        backup, soak/memory checks
 migrations/         001_init.sql (schema + seeded registries)
 web/src/styles      tokens.css (all visual values), base.css
 web/src/lib/api     generated schema.d.ts + client.ts (typed openapi-fetch client)
-web/src/lib/components  thread D (UI kit; shown on /dev/kit)
-web/src/routes/(items)  thread E; (locations) (staging) (inbox) (add)  thread F
-docs/agents/        thread G (ingest/enrich playbooks); docs/DEPLOY.md thread H
+web/src/lib/components  UI kit (shown on /dev/kit)
+web/src/routes/     (items) (locations) (staging) (inbox) (add)
+docs/agents/        ingest/enrich playbooks (their examples are tested)
 ```
 
-Rules for every thread:
+Rules:
 
-- Touch only the package/directory you own. Each domain exposes
-  `Register(mux, deps)`; the route list in each `register.go` matches the
-  contract. Replace `httpapi.NotImplemented` with real handlers.
-- **Frozen cross-package functions** (signatures fixed; owners may change
-  internals): `items.Summaries`, `items.Reindex`, `locations.Refs`,
+- Each domain exposes `Register(mux, deps)`; the route list in each
+  `register.go` matches the contract.
+- **Cross-package functions** (change a signature only together with its
+  callers): `items.Summaries`, `items.Reindex`, `locations.Refs`,
   `locations.ResolveRef`, `locations.DerivePlacement`, `locations.PathLabel`,
   `media.Refs`, `media.CoverFor`, `media.GenerateVariants`,
   `media.OrigPath/DisplayPath/ThumbPath/URL`.
 - Packages that list items use `deps.ItemSummaries` instead of importing
   `internal/items` (avoids an import cycle). Import direction: media → (none),
   locations → media, items → locations + media, ingest → all.
-- **No new migrations in Phases 1–2.** Schema or contract changes are
-  proposed to the coordinator first.
+- **Schema changes** are a new `migrations/00N_name.sql`. Each bumps
+  `schema_version`, and `inv import` only accepts exports of the same
+  version, so ask the owner first and take an export before deploying one.
+- **Contract changes**: edit `api/openapi.yaml`, `make gen`, commit both.
 - Every API change ships with `httptest` tests against a real temp SQLite
   (`testutil.NewDeps`) and real vips.
 - Request bodies are decoded with `httpapi.DecodeJSON` (rejects unknown
@@ -73,7 +82,9 @@ Rules for every thread:
 - Location references accept an id or `code:<CODE>` everywhere
   (`locations.ResolveRef`).
 - Frontend: style only with `var(--…)` tokens. Phone layouts are first-class
-  (storage unit, over Tailscale); minimum tap target `--tap-min`.
+  (used at the storage unit over Tailscale); minimum tap target `--tap-min`.
+- Log bugs and agent-path friction under "Open issues" in `docs/PROGRESS.md`
+  and remove them when fixed.
 
 ## Write-minimization rules (PLAN.md §2) — apply everywhere
 
@@ -111,5 +122,6 @@ sha256 of upload). Image: linux/amd64 + linux/arm64.
 
 ## Git
 
-Commit only at phase gates or when asked, with clear messages. Don't create
-the GitHub repo or push without asking the owner.
+Commit only when asked, with clear messages. Don't push or run CI without
+asking: CI is manual-only, and a run on `main` publishes `:latest`
+(DEPLOY.md §5 covers updating the NAS).

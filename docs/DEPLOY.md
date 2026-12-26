@@ -22,16 +22,11 @@ Thumbnails live on the SSD, so browsing the grid never spins up the HDDs.
 The disks spin only when you open a photo at full size.
 
 **Permissions:** the container runs as uid/gid **568**, TrueNAS's `apps`
-user. For each dataset, go to *Datasets → (dataset) → Permissions → Edit*,
-set the owner user to `apps` and the owner group to `apps`, check *Apply
-recursively*, and save. The equivalent from a root shell:
-
-```sh
-chown -R 568:568 /mnt/ssd/apps/inventory /mnt/tank/inventory-media
-```
-
-A dataset preset of *Apps* (or *Generic*) works. Avoid SMB-share ACL
-presets that strip write access from `apps`.
+user, and can't fix permissions itself. Create each dataset with the
+**Apps** preset: it adds an ACL entry giving `apps` modify rights, which is
+enough. For a dataset made with another preset, set the owner user and
+group to `apps` (*Datasets → (dataset) → Permissions → Edit*, apply
+recursively) or `chown -R 568:568 <path>` from a root shell.
 
 ## 2. Install the app
 
@@ -47,7 +42,6 @@ services:
     ports:
       - "8480:8480"
     environment:
-      GOMEMLIMIT: 64MiB
       INV_LOG_LEVEL: info
       # Optional: require "Authorization: Bearer <token>" for every write
       # (reads stay open; the web UI asks for the token once).
@@ -75,22 +69,17 @@ Notes:
 
 - `x-portals` is TrueNAS-specific: it adds the *Web UI* button on the app.
   Its `port` must match the host (left) side of `ports:`.
-
+- `restart: unless-stopped` brings the app back after a crash or a NAS
+  reboot, but not after you stop it. `GOMEMLIMIT=64MiB` is set in the
+  image (a soft target for Go's garbage collector, not a cap).
 - There is no Docker `HEALTHCHECK` on purpose, because probe results are
   daemon-persisted state. If you want monitoring, probe
   `http://<nas>:8480/api/health` from outside, for example with Uptime Kuma.
 - Leave the access log off (`INV_ACCESS_LOG` unset). It writes a log line
   for every request, which breaks the write budget below. Turn it on only
   while debugging.
-- To pin a version, replace `:latest` with a commit tag such as
-  `:sha-1a2b3c4` (CI publishes one each time it is run on `main`) or a
-  release tag such as `:1.0.0`. CI runs only when triggered by hand:
-  Actions → ci → Run workflow, or `gh workflow run ci.yml --ref main`.
-
-**The image is public:** the NAS pulls it without logging in. After CI's
-first push to GHCR, the owner may need to make the package public once:
-*GitHub → Packages → personal-inventory → Package settings → Change
-visibility → Public*.
+- The image is public, so the NAS pulls it without logging in. To pin a
+  version, use a commit tag such as `:sha-1a2b3c4` instead of `:latest`.
 
 ## 3. Reach it from the phone (Tailscale)
 
@@ -130,13 +119,25 @@ datasets (keep the datasets and their ownership), and start the app again.
 
 ## 5. Updating
 
-- **On `:latest`:** TrueNAS shows an update badge on the app when a new
-  image digest is available, and the app's *Update* action pulls it and
-  recreates the container. From a shell, the equivalent is
-  `sudo docker pull ghcr.io/radruler/personal-inventory:latest`, then
-  restart the app.
-- **Pinned:** *Edit* the app's YAML to the new `:sha-…` or version tag and
-  save.
+A new image is published only when CI is run by hand on `main` (Actions →
+ci → Run workflow, or `gh workflow run ci.yml --ref main`). It is tagged
+`:latest` and `:sha-<commit>`.
+
+- **On `:latest`, right away** (root shell on the NAS; this is exactly
+  what the *Update* button runs: `compose pull`, then a redeploy):
+  ```sh
+  midclt call -j app.pull_images <app-name> '{"redeploy": true}'
+  ```
+- **On `:latest`, from the UI:** TrueNAS compares each local tag's digest
+  with the registry's, so a rebuilt `:latest` counts as an update. The
+  check runs once a day (and when Docker starts), only if *Apps →
+  Configuration → Settings → Check for docker image updates* is on. Then
+  the app shows an update badge and *Update* applies it.
+- The ↻ restart button runs `compose down` + `up --force-recreate`: it
+  recreates the container from the local image but doesn't pull.
+- **Pinned:** *Edit* the YAML to the new `:sha-…` tag and save.
+
+Check `/api/health`: `version` is `main-<commit>`.
 
 Migrations run automatically at start. Take a backup first (next section).
 The data lives only in the two datasets, so recreating the container loses
@@ -271,7 +272,7 @@ on any filesystem.
 
 | Symptom | Fix |
 |---|---|
-| The app won't start, and `docker logs personal-inventory` shows `permission denied` / `unable to open database file` | The dataset isn't owned by 568:568. Fix it (§1) and restart. `ls -ln /mnt/ssd/apps/inventory` should show `568 568`. |
+| The app won't start, and `docker logs personal-inventory` shows `permission denied` / `unable to open database file` | The `apps` user (568) can't write to a dataset. Fix its preset or owner (§1) and restart. |
 | HEIC photos stay "processing" or show a placeholder | `docker logs personal-inventory` shows `media variants failed` with the reason. Check `/api/health` → `vips`. Re-run with `inv media rebuild`. iOS Safari sometimes uploads JPEG instead of HEIC, which is fine. |
 | No logs | `sudo docker logs --tail 100 personal-inventory`. For more detail, set `INV_LOG_LEVEL: debug` (and `INV_ACCESS_LOG: "1"` if needed) temporarily, then remove them, because they write logs for every request. |
 | `docker stats` shows more memory than the budget | It includes page cache. Use `sudo docker exec personal-inventory grep VmRSS /proc/1/status` for the process. |

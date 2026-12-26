@@ -5,7 +5,7 @@ info:
   summary: Self-hosted inventory of things I own, where they are, and what we know about them.
   description: |
     The normative contract between the Go backend, the Svelte SPA and agents.
-    Changes go through the coordinator (docs/PLAN.md §10).
+    Change it together with the backend, then run `make gen` and commit both.
 
     ## Conventions
 

@@ -24,7 +24,9 @@ make anything up.
 4. **When unsure, split.** If you can't tell whether two photos show the
    same thing, make two items and say so in `notes`. Merging later is easy;
    untangling a wrong merge is not.
-5. **Dry run first**, then apply, then report back (§10).
+5. **Dry run first** and show the owner what it will create and where;
+   apply only on their go-ahead, then report back (§11). The same goes for
+   direct edits (§10).
 6. **Reuse vocabulary.** Read `/api/schema` and reuse existing fact keys,
    identifier schemes, media roles and observation sources. Extend the
    registries deliberately (§5), never with one-off spellings.
@@ -377,7 +379,27 @@ created item `changes` starts with where it goes
 with the dry run. `inv ingest --dry-run` leaves out the "not on the
 server yet" warnings for the files it will upload.
 
-## 10. Report back to the owner
+## 10. Changing existing records
+
+Bundles create and enrich; they never move an item after creating it. For
+anything else use the API directly, with `-H "X-Actor: agent:<model id>"`
+on every write (and the token if `auth_required`). Describe each change to
+the owner and wait for their go-ahead.
+
+| To | Call |
+|---|---|
+| Create a location | `POST /api/locations` `{"name": "Winter coats", "kind": "container", "code": "B-014", "parent": "code:U2"}` (kinds: site, room, unit, shelf, container; a site/room/unit can't sit in a shelf or box) |
+| Move items | `POST /api/moves` `{"action": "move", "item_ids": ["01J…"], "to": "code:B-014"}`; `"to": null` = unknown |
+| Move a box with its contents | `POST /api/moves` `{"action": "move", "location_id": "code:B-014", "to": "code:U1"}` |
+| Stage / unstage | `{"action": "stage", "item_ids": […], "to": "code:U2"}` / `{"action": "unstage", "item_ids": […]}` |
+| Edit item fields | `PATCH /api/items/<id>` with any of `title`, `category`, `quantity`, `notes`, `tags`, `product_id`, `review_state` (location changes go through moves) |
+| Add a fact | `POST /api/items/<id>/facts` `{"key": "size", "value": "M", "basis": "user", "confidence": 1, "sources": [{"note": "owner said so in chat"}]}` |
+| Correct / reject a fact | `POST /api/facts/<id>/supersede` `{"value": …, "basis": "user", "note": "why"}` / `POST /api/facts/<id>/reject` `{"note": "why"}` |
+
+Every move is recorded in the item's or box's history. Location references
+accept an id or `code:<CODE>`. `api/openapi.yaml` has the full contract.
+
+## 11. Report back to the owner
 
 Finish with a short message:
 

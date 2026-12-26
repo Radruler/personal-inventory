@@ -1,5 +1,9 @@
 # local runtime data
 /.local/
+
+# owner-specific notes and ingest bundles (the repo is public)
+/CLAUDE.local.md
+/local/
 /data/
 /media/
 *.db

@@ -1,5 +1,7 @@
 .git
 .local
+local
+CLAUDE.local.md
 .devcontainer
 .github
 bin
