@@ -175,12 +175,15 @@ func (a *applier) applyItemCore(pl *itemPlan) error {
 		} else if a.def.ReviewState != nil {
 			review = *a.def.ReviewState
 		}
-		if pl.loc != "" && pl.target != "" {
-			// Already at (or inside) the target: nothing to stage (like POST /api/items).
-			refs, err := locations.Refs(a.ctx, a.tx, []string{pl.loc})
-			if err != nil {
+		var refs map[string]model.LocationRef
+		if pl.loc != "" || pl.target != "" {
+			var err error
+			if refs, err = locations.Refs(a.ctx, a.tx, []string{pl.loc, pl.target}); err != nil {
 				return err
 			}
+		}
+		if pl.loc != "" && pl.target != "" {
+			// Already at (or inside) the target: nothing to stage (like POST /api/items).
 			if r, ok := refs[pl.loc]; ok && locations.Within(&r, pl.target) {
 				pl.target = ""
 			}
@@ -195,7 +198,15 @@ func (a *applier) applyItemCore(pl *itemPlan) error {
 			return err
 		}
 		pl.touched = true
-		pl.out.Changes = []string{"created"}
+		// Say where it goes, so a dry run shows the placement before applying.
+		where := "location unknown"
+		if r, ok := refs[pl.loc]; ok {
+			where = "location " + r.Label
+		}
+		pl.out.Changes = []string{"created", where}
+		if r, ok := refs[pl.target]; ok {
+			pl.out.Changes = append(pl.out.Changes, "target "+r.Label)
+		}
 		return nil
 	}
 	cur := pl.cur
@@ -661,12 +672,12 @@ func (a *applier) applyFacts(subj subject, in []bundleFact, keys, obsIDs, refIDs
 
 // duplicateWarnings flags identifiers whose normalized value is already on
 // a different item or product (the item's own product and a product's own
-// items excepted; company identifiers such as RN numbers are skipped).
+// items excepted; shared identifiers such as RN or order numbers are skipped).
 func (a *applier) duplicateWarnings() error {
 	check := func(subj subject, related string, in []bundleIdentifier, out *Outcome) error {
 		for _, idf := range in {
 			scheme := strings.TrimSpace(idf.Scheme)
-			if companySchemes[scheme] {
+			if sharedSchemes[scheme] {
 				continue
 			}
 			norm := items.NormIdentifier(strings.TrimSpace(idf.Value))

@@ -275,6 +275,11 @@ func ingestFile(ctx context.Context, c *client, bundlePath string, dry bool, out
 	}
 	if dry {
 		fmt.Fprintf(out, "media: %d %s, %d already on the server, %d would be uploaded\n", nFiles, plural(nFiles, "file", "files"), present, len(missingFiles))
+		upload := map[string]bool{}
+		for _, abs := range missingFiles {
+			upload[shaOf[abs]] = true
+		}
+		dropUploadWarnings(res, upload)
 		printResult(out, res)
 		return nil
 	}
@@ -297,6 +302,30 @@ func ingestFile(ctx context.Context, c *client, bundlePath string, dry bool, out
 	}
 	printResult(out, res)
 	return nil
+}
+
+// dropUploadWarnings removes the server's "media … is not on the server yet"
+// dry-run warnings for files this command is about to upload: they are
+// expected and would bury the warnings that matter.
+func dropUploadWarnings(res *Result, upload map[string]bool) {
+	if len(upload) == 0 {
+		return
+	}
+	expected := map[string]bool{}
+	for sha := range upload {
+		expected[notUploadedWarning(sha)] = true
+	}
+	for _, l := range [][]Outcome{res.Products, res.Items} {
+		for i := range l {
+			kept := l[i].Warnings[:0]
+			for _, w := range l[i].Warnings {
+				if !expected[w] {
+					kept = append(kept, w)
+				}
+			}
+			l[i].Warnings = kept
+		}
+	}
 }
 
 // postBundle POSTs the bundle. A 422 returns its problems (non-nil) and message.

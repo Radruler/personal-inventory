@@ -1219,7 +1219,7 @@ components:
         url: { type: [string, 'null'] }
         title: { type: [string, 'null'] }
         kind: { type: string, examples: [product_page, listing, review, receipt, other], default: other }
-        archive_media_id: { type: [string, 'null'], description: Archived snapshot (HTML/PDF/text) uploaded via /api/media }
+        archive_media_id: { type: [string, 'null'], description: 'Archived snapshot (HTML or PDF) uploaded via /api/media; for a text capture, wrap the text in a small HTML page' }
         fetched_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
         notes: { type: [string, 'null'] }
         recorded_by: { $ref: '#/components/schemas/RecordedBy' }
@@ -1727,7 +1727,7 @@ components:
         ext_key: { type: string }
         id: { type: [string, 'null'], description: Null in dry-run for items that would be created }
         action: { type: string, enum: [created, updated, unchanged] }
-        changes: { type: array, items: { type: string }, description: 'Human-readable, e.g. "title", "+2 observations", "fact color superseded"' }
+        changes: { type: array, items: { type: string }, description: 'Human-readable, e.g. "title", "+2 observations", "fact color superseded". A created item starts with "created", "location <label>" (or "location unknown") and, when staged, "target <label>".' }
         warnings: { type: array, items: { type: string }, description: 'e.g. "identifier rn 12345 also on item 01J… (possible duplicate)"' }
     BundleResult:
       type: object

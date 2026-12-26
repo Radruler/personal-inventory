@@ -61,6 +61,20 @@ Save what you used, before writing facts:
   unrelated banners), full size, original format (JPEG/PNG/WebP). Usually
   1–4 is enough: the main shot first.
 
+**Sites that block automated fetches** (a Cloudflare "Just a moment…" /
+"Performing security verification" page, HTTP 403): don't try to get
+around it (no other user agents, proxies or challenge solving). Instead:
+
+1. Keep what you already read. If a browser showed you the page before the
+   block, save its text as a small HTML file (archives must be HTML or PDF;
+   plain text is rejected), headed with what it is: "Text capture of <url>
+   on <UTC time>, not the original HTML". Say the same in the reference's
+   `notes`, and record facts only from that text.
+2. For pages you couldn't read, record nothing looked up. Put the URL in
+   the product's `notes` and ask the owner to save the page from their own
+   browser (File › Save Page As…, or Print › Save as PDF) into the bundle
+   folder; then archive that file and add the facts.
+
 Folder workflow: put the files next to the bundle and reference them by
 `path` (`inv ingest` uploads them). HTTP-only: `POST /api/media` each file
 (multipart field `file`) and use the returned `sha256` or `id`.

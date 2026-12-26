@@ -180,10 +180,16 @@ func TestDryRunWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dry run: %v\n%s", err, out)
 	}
-	for _, want := range []string{"0 already on the server, 4 would be uploaded", "items: 3 created", "dry run: nothing was written", "(new)"} {
+	for _, want := range []string{"0 already on the server, 4 would be uploaded", "items: 3 created", "dry run: nothing was written", "(new)",
+		"created, location Bedroom, target Unit 2"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("dry-run output lacks %q:\n%s", want, out)
 		}
+	}
+	// The CLI uploads those 4 files itself, so the server's "not on the
+	// server yet" warnings are dropped.
+	if strings.Contains(out, "not on the server yet") {
+		t.Errorf("dry-run output warns about files the CLI will upload:\n%s", out)
 	}
 	if c := e.counts(); !equalMaps(c, c0) {
 		t.Errorf("dry run changed counts: %v -> %v", c0, c)
@@ -209,6 +215,29 @@ func TestDryRunWritesNothing(t *testing.T) {
 	}
 	if e.item("batch-2026-11-01/navy-shell-jacket").Title != "Navy shell jacket" || !equalMaps(e.counts(), c1) {
 		t.Error("dry run wrote the change")
+	}
+}
+
+func TestSharedIdentifiersDontWarn(t *testing.T) {
+	e := newEnv(t)
+	item := func(ext, scheme, value string) string {
+		return `{"ext_key": "` + ext + `", "kind": "clothing", "title": "T", "location": "code:BEDROOM",
+		  "identifiers": [{"scheme": "` + scheme + `", "value": "` + value + `"}]}`
+	}
+	// One order, two items: the shared order number is expected.
+	res := e.apply(`{"items": [`+item("o/a", "order_number", "ORD-1001")+`, `+item("o/b", "order_number", "ORD-1001")+`]}`, true)
+	for _, o := range res.Items {
+		if len(o.Warnings) != 0 {
+			t.Errorf("%s: shared order number warned: %v", o.ExtKey, o.Warnings)
+		}
+		if strings.Join(o.Changes, ", ") != "created, location Bedroom, +1 identifier" {
+			t.Errorf("%s changes = %q", o.ExtKey, o.Changes)
+		}
+	}
+	// A shared style number still warns.
+	res = e.apply(`{"items": [`+item("s/a", "style", "AB-123")+`, `+item("s/b", "style", "AB-123")+`]}`, true)
+	if len(res.Items[0].Warnings) != 1 || !strings.Contains(res.Items[0].Warnings[0], "possible duplicate") {
+		t.Errorf("shared style number: %v", res.Items[0].Warnings)
 	}
 }
 

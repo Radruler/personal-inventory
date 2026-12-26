@@ -1126,7 +1126,7 @@ export interface components {
              * @example other
              */
             kind?: string;
-            /** @description Archived snapshot (HTML/PDF/text) uploaded via /api/media */
+            /** @description Archived snapshot (HTML or PDF) uploaded via /api/media; for a text capture, wrap the text in a small HTML page */
             archive_media_id?: string | null;
             fetched_at?: components["schemas"]["Timestamp"] | null;
             notes?: string | null;
@@ -1580,7 +1580,7 @@ export interface components {
             id: string | null;
             /** @enum {string} */
             action: "created" | "updated" | "unchanged";
-            /** @description Human-readable, e.g. "title", "+2 observations", "fact color superseded" */
+            /** @description Human-readable, e.g. "title", "+2 observations", "fact color superseded". A created item starts with "created", "location <label>" (or "location unknown") and, when staged, "target <label>". */
             changes: string[];
             /** @description e.g. "identifier rn 12345 also on item 01J… (possible duplicate)" */
             warnings: string[];

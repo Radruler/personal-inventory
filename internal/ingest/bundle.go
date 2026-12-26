@@ -613,7 +613,7 @@ func (a *applier) bySha(path, sha string, out *Outcome) (string, error) {
 			id = db.NewID()
 			a.media["sha:"+sha] = id
 			a.placeholders = append(a.placeholders, id+" "+sha)
-			out.warn("media %s is not on the server yet (upload it before applying)", short(sha))
+			out.warn("%s", notUploadedWarning(sha))
 			return id, nil
 		}
 		a.media["sha:"+sha] = ""
@@ -650,6 +650,12 @@ func (a *applier) byID(path, id string) (string, error) {
 	}
 	a.media["id:"+id] = got
 	return got, nil
+}
+
+// notUploadedWarning is the dry-run warning for media the server doesn't
+// have yet (`inv ingest --dry-run` drops it for files it will upload).
+func notUploadedWarning(sha string) string {
+	return fmt.Sprintf("media %s is not on the server yet (upload it before applying)", short(sha))
 }
 
 func short(sha string) string {

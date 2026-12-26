@@ -46,8 +46,11 @@ curl -s "$SERVER/api/locations"   # location tree with codes (for code:<CODE> re
   header, else `user`, which would be wrong for agent work.)
 - Ask the owner where the items are now and where they're going, if they
   haven't said. Use location codes: `"location": "code:BEDROOM"`,
-  `"target_location": "code:U2"`. Don't invent locations; if the code
-  doesn't exist, ask (or leave location out: "unknown" is a valid state).
+  `"target_location": "code:U2"`. A location without a code is referenced
+  by its id from `GET /api/locations` (`"location": "01J…"`); codes are
+  optional, mostly worth suggesting to the owner for boxes and units. Don't
+  invent locations; if it doesn't exist, ask (or leave location out:
+  "unknown" is a valid state).
 
 ## 2. Pick the workflow
 
@@ -79,6 +82,25 @@ The owner exported originals into a folder, optionally with sidecar notes:
 `context.txt` for the whole folder. Read every sidecar: they are the
 owner's words (basis `user`).
 
+**Mixed** (some photos already in the Inbox, the rest only on disk): use
+the folder workflow for all of them. `inv ingest` matches files by sha256,
+so a photo already on the server is linked (and leaves the Inbox), not
+uploaded again.
+
+**Looking at HEICs.** Read every photo at full size, and crop to read
+small labels. iPhone HEICs carry a rotation that some converters drop
+(macOS `sips` does for large renders). In this repo's dev container,
+`vips` handles it:
+
+```sh
+vips autorot IMG_4101.HEIC IMG_4101.v                       # upright, full size
+vips crop IMG_4101.v label.jpg 1800 0 900 320               # left top width height
+vips thumbnail IMG_4101.HEIC small.jpg 1600                 # upright overview
+```
+
+Photos already on the server have an upright 1600 px WebP at
+`$SERVER/media/<sha256>/display`.
+
 Write `bundle.json` **in that folder** with **`path`** references relative
 to it: `{"path": "IMG_4101.HEIC", "role": "flat_lay"}`, observation
 `"media": "IMG_4102.JPG"`, reference `"archive": {"path": "page.html"}`.
@@ -105,7 +127,10 @@ shots. Many items will have no label photo at all; that's normal.
 Use, in this order:
 
 1. **The owner's context notes.** "the grey one not the navy" overrides
-   your eyes.
+   your eyes. One exception: if a label or sticker readable in the photo
+   contradicts the owner's grouping or ordering ("these are in order A, B,
+   C" but the first photo shows B's label), follow the label, and say so
+   in the item's `notes` and in your report.
 2. **EXIF `taken_at` bursts.** Photos seconds apart usually show one item
    (flat lay, then its label). A gap of minutes plus a different background
    or subject usually means a new item.
@@ -124,6 +149,10 @@ Rules:
 - Photos you can't place (blurry, unrelated): leave them out and list them
   in your report.
 - An item can have no photos (the owner describes something).
+- One photo may belong to several items: a flat lay that also shows
+  another item's bag or tag. List it in each item's `media` with the role
+  it plays for that item, and use `caption` to say which part matters
+  ("the jacket's bag sticker, lower right").
 
 ## 4. Transcribe labels (observations)
 
@@ -160,8 +189,30 @@ item's `media` with a matching role such as `care_label`).
 `recycled polyester`). If a percentage is unreadable, put the text in
 `text` with `[?]` and leave that material out of `data`.
 
+**Packaging.** New clothes often come in a bag with a sticker (brand,
+style code, size, color) and sometimes an insert card. Transcribe each as
+an observation with `source: packaging`; the photo's media role is
+`hang_tag` ("Retail hang tag or sticker"), or `flat_lay` when the same
+photo is also the item's flat lay. Packaging is thrown away, so these
+readings are worth keeping. Text that is covered (by another sticker, a
+fold) is cut off, not unreadable: transcribe up to the edge, add one `[?]`
+and say what covers it in `notes`.
+
 If the owner says something about the item ("bought in Tokyo 2019"), that
 is not an observation of the item; it becomes a `user` fact (§7).
+
+**Receipts and order emails** the owner gives you (a photo, a screenshot,
+a forwarded email) are transcribed as a `receipt` observation on each item
+they cover, with the receipt image in `media` (role `receipt`) and as the
+observation's `media`. Several items from one order each get the same
+observation and an `order_number` identifier; sharing an order number does
+not raise duplicate warnings.
+
+**Personal details.** Receipts, emails and packing slips often show the
+owner's name, address, phone or card digits. Ask the owner before storing
+such an image. If they say no, leave the image out and transcribe only the
+lines about the items (order number, products, prices, date); note in the
+fact source what you left out ("greeting with the owner's name omitted").
 
 ## 5. Identifiers
 
@@ -219,6 +270,11 @@ Product ext_key: `<brand-slug>/<product code>[/<season or version>]`,
 e.g. `uniqlo/341-456789/23SS`, `apple/A2337`. Without a code, don't create
 a product; the enrich pass may.
 
+Product `name`: the product's own name if printed or looked up
+("Blocktech Parka (23SS)"); if you only have the code, use the code alone
+(`"name": "341-456789"`) and let the enrich pass rename it. Don't make up a
+descriptive name.
+
 If the product **already exists** (an earlier bundle declared it), link it
 with `{"ext_key": "…"}` only. To add identifiers or facts to an existing
 product, give each one an explicit `ext_key` (e.g.
@@ -235,7 +291,7 @@ Facts are claims with provenance. Pick keys from `fact_keys` (`brand`,
 |---|---|---|---|
 | `observed` | The value is **read off the item**: a printed size, composition, "MADE IN" | 1.0 (lower if partly `[?]`) | `[{"observation": i}]` |
 | `inferred` | You concluded it: color from a photo, brand from a code format, season from a suffix convention | 0.5–0.9, honestly | the observation and/or a `{"note": "why"}` |
-| `user` | The owner said it (photo context, sidecar, chat) | 1.0 | `[{"note": "owner's context note on IMG_4101"}]` |
+| `user` | The owner said it (photo context, sidecar, chat), or a receipt / order email the owner gave you | 1.0 | `[{"note": "owner's context note on IMG_4101"}]`; for a receipt `[{"observation": i}, {"note": "order email the owner shared"}]` |
 | `looked_up` | From an external page (enrich pass only) | see ENRICH_PLAYBOOK | `[{"reference": i}]` |
 
 - A brand is `observed` only if the brand **name** is printed on a label
@@ -257,6 +313,13 @@ Facts are claims with provenance. Pick keys from `fact_keys` (`brand`,
   "USB-C to USB-C cable, black". No brand unless it's printed.
 - `category`: a path inside the kind, reuse existing ones (see
   `GET /api/facets`): `outerwear/shell`, `tops/t-shirt`, `cable/usb-c`.
+  On a new database, start from these top levels and add a plain second
+  level: clothing `outerwear/` (shell, jacket, coat, vest), `tops/`
+  (t-shirt, shirt, sweater, hoodie), `bottoms/` (trousers, jeans, shorts,
+  skirt), `dresses/`, `underwear/`, `socks/`, `shoes/`, `accessories/` (bag,
+  hat, belt, scarf, gloves); object `electronics/`, `books/`, `tools/`,
+  `kitchen/`, `decor/`, `documents/`, `keepsakes/`; utility `cable/`,
+  `batteries/`, `linens/`, `toiletries/`, `cleaning/`.
 - `notes`: how you grouped the photos, doubts, possible duplicates.
 - `tags`: only if the owner uses tags or asked for them.
 - `media[].role`: from `media_roles` (`flat_lay`, `on_body`, `label`,
@@ -269,7 +332,8 @@ Facts are claims with provenance. Pick keys from `fact_keys` (`brand`,
 ## 9. Bundle, ext_keys and applying
 
 **ext_key** makes the bundle idempotent. Use `batch-YYYY-MM-DD/<slug>` with
-the date of the session and a slug from the title:
+the date of the session in the owner's time zone (not UTC) and a slug from
+the title:
 `batch-2026-11-01/navy-shell-jacket`, `-2`, `-3` for look-alikes. Keep the
 bundle file; to fix something, edit it and apply it again.
 
@@ -307,7 +371,11 @@ A `422` means nothing was written; `error.details` lists **every** problem
 as `{path, message}` (e.g. `items[3].kind`, `items[0].media[1]: unknown
 sha256 …`). Fix them all and retry. The `200` result lists each item and
 product with `action` (`created`/`updated`/`unchanged`), `changes` and
-`warnings` (possible duplicates, label photos missing from `media`).
+`warnings` (possible duplicates, label photos missing from `media`). For a
+created item `changes` starts with where it goes
+(`created, location Bedroom, target Unit 2`), so show that to the owner
+with the dry run. `inv ingest --dry-run` leaves out the "not on the
+server yet" warnings for the files it will upload.
 
 ## 10. Report back to the owner
 

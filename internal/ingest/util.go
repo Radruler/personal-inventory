@@ -23,9 +23,10 @@ var (
 
 var factBases = []string{"user", "observed", "looked_up", "inferred"}
 
-// companySchemes identify a company, not a product, so sharing one is not a
-// sign of a duplicate (no duplicate warnings for them).
-var companySchemes = map[string]bool{"rn": true, "ca": true, "wpl": true}
+// sharedSchemes are identifiers that many distinct items legitimately share,
+// so a match is not a sign of a duplicate (no duplicate warnings for them):
+// company numbers (RN, CA, WPL) and order numbers (one order, many items).
+var sharedSchemes = map[string]bool{"rn": true, "ca": true, "wpl": true, "order_number": true}
 
 func contains(list []string, v string) bool {
 	for _, e := range list {
