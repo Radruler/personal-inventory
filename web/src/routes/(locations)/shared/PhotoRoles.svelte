@@ -9,7 +9,7 @@
     roles = $bindable({}),
     onremove
   }: {
-    photos: { id: string; thumb: string | null; name?: string | null; busy?: number | null }[];
+    photos: { id: string; thumb: string | null; name?: string | null; busy?: number | null; note?: string | null }[];
     /** media id → role (bindable). */
     roles?: Record<string, string>;
     /** Shows a remove button per photo. */
@@ -27,7 +27,10 @@
         {#if p.thumb && broken[p.id] !== p.thumb}
           <img src={p.thumb} alt={p.name ?? ''} onerror={() => (broken[p.id] = p.thumb ?? '')} />
         {:else}
-          <span class="ph"><Icon name="image" size={24} /></span>
+          <span class="ph">
+            <Icon name="image" size={24} />
+            {#if p.note}<small>{p.note}</small>{/if}
+          </span>
         {/if}
         {#if p.busy !== undefined && p.busy !== null}
           <span class="bar" style:--p={p.busy} aria-label="Uploading {Math.round(p.busy * 100)}%"></span>
@@ -72,9 +75,13 @@
   }
   .ph {
     display: grid;
-    place-items: center;
+    place-content: center;
+    justify-items: center;
+    gap: var(--space-1);
     height: 100%;
     color: var(--color-text-faint);
+    font-size: var(--text-xs);
+    text-align: center;
   }
   .bar {
     position: absolute;

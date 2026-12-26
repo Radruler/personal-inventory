@@ -5,7 +5,7 @@
   // sticky Save bar, and "Save + another" keeps kind and location.
   import { goto } from '$app/navigation';
   import { onDestroy } from 'svelte';
-  import { api, unwrap, uploadMedia, type Kind, type Media, type Schemas } from '$lib/api/client';
+  import { api, ApiError, unwrap, uploadMedia, type Kind, type Media, type Schemas } from '$lib/api/client';
   import Button from '$lib/components/Button.svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { errorMessage } from '$lib/components/format';
@@ -17,7 +17,7 @@
   import { defaultRole } from '../../(locations)/shared/places';
   import { lastLocation, readPref, rememberLocation, writePref } from '../../(locations)/shared/store.svelte';
 
-  type Photo = { key: string; file: File; preview: string; broken: boolean; progress: number | null; media: Media | null; error: string };
+  type Photo = { key: string; file: File; preview: string; progress: number | null; media: Media | null; error: string };
 
   let kind = $state<Kind>((readPref('inv.add.kind') as Kind | null) ?? 'clothing');
   let title = $state('');
@@ -40,7 +40,7 @@
     const files = [...(input.files ?? [])];
     input.value = '';
     for (const file of files) {
-      const p: Photo = { key: `p${++seq}`, file, preview: URL.createObjectURL(file), broken: false, progress: 0, media: null, error: '' };
+      const p: Photo = { key: `p${++seq}`, file, preview: URL.createObjectURL(file), progress: 0, media: null, error: '' };
       roles[p.key] = defaultRole(photos.length);
       photos.push(p);
       const proxy = photos[photos.length - 1];
@@ -54,10 +54,30 @@
     p.error = '';
     try {
       p.media = await uploadMedia(p.file, { onProgress: (f) => (p.progress = f) });
+      void awaitVariants(p);
     } catch (err) {
       p.error = errorMessage(err);
     } finally {
       p.progress = null;
+    }
+  }
+
+  // Thumbnails are made by the server's worker after the upload returns, and a
+  // HEIC can't be previewed locally outside Safari: re-check until it's ready.
+  // The worker handles one photo at a time, so a big batch can take minutes:
+  // keep checking (backing off to every 5 s) while the photo is on the page.
+  let destroyed = false;
+  async function awaitVariants(p: Photo) {
+    for (let i = 0; ; i++) {
+      if (destroyed || !photos.includes(p) || p.media?.variant_status !== 'pending') return;
+      await new Promise((r) => setTimeout(r, i < 5 ? 1000 : i < 20 ? 2000 : 5000));
+      if (destroyed || !photos.includes(p) || !p.media) return;
+      try {
+        p.media = unwrap(await api.GET('/api/media/{id}', { params: { path: { id: p.media.id } } }));
+      } catch (err) {
+        // Gone (deleted elsewhere): stop. A network blip: try again next round.
+        if (err instanceof ApiError && err.status === 404) return;
+      }
     }
   }
 
@@ -73,14 +93,18 @@
     for (const p of photos.filter((x) => x.error)) runner = runner.then(() => upload(p));
   }
 
-  onDestroy(() => photos.forEach((p) => URL.revokeObjectURL(p.preview)));
+  onDestroy(() => {
+    destroyed = true;
+    photos.forEach((p) => URL.revokeObjectURL(p.preview));
+  });
 
   const thumbs = $derived(
     photos.map((p) => ({
       id: p.key,
-      thumb: p.media && hasVariant(p.media, 'thumb') ? p.media.thumb_url : p.broken ? null : p.preview,
+      thumb: p.media && hasVariant(p.media, 'thumb') ? p.media.thumb_url : p.preview,
       name: p.file.name,
-      busy: p.progress
+      busy: p.progress,
+      note: p.error ? 'Upload failed' : p.media?.variant_status === 'failed' ? 'No preview' : p.media ? 'Processing…' : 'Uploading…'
     }))
   );
   const failed = $derived(photos.filter((p) => p.error).length);

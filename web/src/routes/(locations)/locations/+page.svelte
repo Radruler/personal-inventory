@@ -88,7 +88,7 @@
   </header>
 
   <div class="tools">
-    <div class="search"><SearchBox bind:value={query} debounce={0} placeholder="Code or name, e.g. B-014" label="Search places" onkeydown={onsearchkey} /></div>
+    <div class="search"><SearchBox bind:value={query} debounce={0} placeholder="Name or label code" label="Search places" onkeydown={onsearchkey} /></div>
     <Chip selected={archived} onclick={() => setArchived(!archived)}>Archived</Chip>
   </div>
 

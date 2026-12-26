@@ -2,6 +2,24 @@
 
 Newest first. Coordinator updates this at each gate.
 
+## 2026-12-26 — Phase 3: deployed to the NAS, first real ingest
+
+- **NAS:** TrueNAS custom app from `ghcr.io/radruler/personal-inventory:latest`
+  (`main-8ee7500`), Apps-preset datasets, `x-portals` Web UI button
+  (DEPLOY.md §2). Health ok, vips 8.16.1, no `INV_TOKEN`.
+- **First real data:** an agent session ingested 3 garments (folder + Inbox
+  photos, order email, one product page) with the owner's approval of the
+  dry run. Its agent-path findings: 12 fixed (dry run shows placement and
+  drops expected upload warnings, order numbers don't warn as duplicates,
+  playbook gaps); 4 open in `docs/AGENT-ISSUES.md`, each a schema or
+  tooling change (a `packaging` media role would be the first migration).
+- **UI, from real use** (`docs/UI-ISSUES.md`): the New location form leads
+  with kind buttons, hides the label code for rooms/sites, suggests the
+  next code only for boxes, and blocks a place inside a shelf/box; the Add
+  page shows the server thumbnail once processed.
+- Not deployed yet: these fixes need a CI run on `main` and an app update
+  on the NAS.
+
 ## 2026-11-01 — Phase 3: end-to-end walkthrough passed
 
 In the browser pane against the production container (demo seed + the
